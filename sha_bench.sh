@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ─────────────────────────────────────────────
-#  Colors (robust on Apple Terminal)
+#  Colors
 # ─────────────────────────────────────────────
 RED=$'\033[31m'
 GREEN=$'\033[32m'
@@ -70,17 +70,18 @@ CORE_COUNT_X86=$(arch -x86_64 sysctl -n hw.physicalcpu 2>/dev/null)
 printf "Rosetta Emulation CPU: %s (%s cores)\n\n" "$CPU_MODEL_X86" "$CORE_COUNT_X86"
 
 # ─────────────────────────────────────────────
-#  Remote AMD machine info
+#  Remote AMD machine info (robust)
 # ─────────────────────────────────────────────
 printf "%b=== Remote Machine Info (%s) ===%b\n" "$BOLD$CYAN" "$REMOTE_HOST" "$RESET"
 
-read -r REMOTE_MODEL REMOTE_CORES < <(
-    ssh "$REMOTE_HOST" "lscpu | awk -F: '
-        /Model name/ {gsub(/^ +| +$/,\"\",\$2); model=\$2}
-        /Core.s per socket/ {cores=\$2}
-        /Socket/ {sockets=\$2}
-        END {print model, cores*sockets}'"
-)
+REMOTE_LSCPU=$(ssh "$REMOTE_HOST" "lscpu")
+
+REMOTE_MODEL=$(echo "$REMOTE_LSCPU" | awk -F: '/Model name/ {gsub(/^ +| +$/,"",$2); print $2}')
+CORES_PER_SOCKET=$(echo "$REMOTE_LSCPU" | awk -F: '/[Cc]ore\(s\) per socket/ {gsub(/^ +| +$/,"",$2); print $2}')
+SOCKETS=$(echo "$REMOTE_LSCPU" | awk -F: '/Socket/ {gsub(/^ +| +$/,"",$2); print $2}')
+[ -z "$SOCKETS" ] && SOCKETS=1
+
+REMOTE_CORES=$(( CORES_PER_SOCKET * SOCKETS ))
 printf "CPU: %s (%s cores)\n\n" "$REMOTE_MODEL" "$REMOTE_CORES"
 
 # ─────────────────────────────────────────────
@@ -117,12 +118,7 @@ rank_for() {
 
 # ─────────────────────────────────────────────
 #  ASCII Table (fits 80 cols)
-# Columns: System(30) | Time(10) | Rank(9) | Emoji(2)
 # ─────────────────────────────────────────────
-SYS_W=30
-TIME_W=10
-RANK_W=9
-EMO_W=2
 border="+--------------------------------+------------+-----------+"
 
 printf "%b=== Benchmark Results ===%b\n" "$BOLD$CYAN" "$RESET"
@@ -154,3 +150,4 @@ elif [[ "$FASTEST" == "$X86_TIME" ]]; then winner_system="Apple Silicon x86_64"
 else winner_system="AMD Remote"; fi
 
 printf "%bWinner:%b %s 🚀\n" "$BOLD" "$RESET" "$winner_system"
+
